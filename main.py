@@ -14,7 +14,7 @@ BOT_TOKEN = "ТВОЙ_ТОКЕН_БОТА"
 ADMIN_ID = 123456789  # Твой Telegram ID (число без кавычек)
 WEBHOOK_URL = "https://твое-имя-на-render.onrender.com"
 
-bot = Bot(token=BOT_TOKEN, default=types.DefaultBotProperties(parse_mode=ParseMode.HTML))
+bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
 dp = Dispatcher()
 
 # --- БАЗА ДАННЫХ ---
