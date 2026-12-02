@@ -1,24 +1,37 @@
 import sqlite3
 import datetime
 import uuid
-import requests
+import asyncio
 from fastapi import FastAPI, Request
-from aiogram import Bot, Dispatcher, types, executor
+from aiogram import Bot, Dispatcher, types
+from aiogram.enums import ParseMode
 from pydantic import BaseModel
+from contextlib import asynccontextmanager
 
 # --- НАСТРОЙКИ ---
-BOT_TOKEN = "9241775685:AAEkrb2rSpNV6q_hcEfZFPn8g4Cf4mOUUT0"
-ADMIN_ID = 8667789136 # Твой ID
-WEBHOOK_URL = "https://имя-твоего-приложения.onrender.com" # Получишь после деплоя на Render
+BOT_TOKEN = "ТВОЙ_ТОКЕН_БОТА"
+ADMIN_ID = 123456789  # Твой Telegram ID (число без кавычек)
+WEBHOOK_URL = "https://твое-имя-на-render.onrender.com"
 
-bot = Bot(token=BOT_TOKEN)
-dp = Dispatcher(bot)
-app = FastAPI()
+bot = Bot(token=BOT_TOKEN, default=types.DefaultBotProperties(parse_mode=ParseMode.HTML))
+dp = Dispatcher()
 
-# --- БАЗА ДАННЫХ (SQLite) ---
+# --- БАЗА ДАННЫХ ---
 conn = sqlite3.connect('keys.db', check_same_thread=False)
 cursor = conn.cursor()
 cursor.execute('''CREATE TABLE IF NOT EXISTS users (key TEXT PRIMARY KEY, username TEXT, date TEXT)''')
+
+# --- ЗАПУСК И ОСТАНОВКА БОТА ВМЕСТЕ С СЕРВЕРОМ ---
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # При старте сервера устанавливаем вебхук и запускаем бота
+    await bot.set_webhook(f"{WEBHOOK_URL}/webhook")
+    print("Бот запущен в режиме Webhook")
+    yield
+    # При выключении закрываем сессию
+    await bot.session.close()
+
+app = FastAPI(lifespan=lifespan)
 
 # --- API ДЛЯ ИГРЫ (DYLIB) ---
 class ActivationData(BaseModel):
@@ -33,36 +46,28 @@ async def activate(data: ActivationData):
     
     if result:
         username, date = result
-        # Формируем красивое сообщение для тебя (Админа)
-        msg = (f"🔔 **Новая активация!**\n\n"
+        msg = (f"🔔 <b>Новая активация!</b>\n\n"
                f"👤 Юзер: @{username}\n"
                f"📅 Выдан: {date}\n"
-               f"🌐 VPN IP (Публичный): `{data.public_ip}`\n"
-               f"📡 Ориг IP (Локальный): `{data.local_ip}`")
-        await bot.send_message(ADMIN_ID, msg, parse_mode='Markdown')
+               f"🌐 VPN IP (Публичный): <code>{data.public_ip}</code>\n"
+               f"📡 Ориг IP (Локальный): <code>{data.local_ip}</code>")
+        await bot.send_message(ADMIN_ID, msg)
         return {"status": "success"}
-    else:
-        return {"status": "error", "message": "Неверный ключ"}
+    return {"status": "error", "message": "Неверный ключ"}
 
-# --- БОТ ---
-@dp.message_handler(commands=['getkey'])
+# --- ОБРАБОТКА СООБЩЕНИЙ БОТА ---
+@dp.message(types.MessageCommand(commands=['getkey']))
 async def get_key(message: types.Message):
-    user = message.from_user
     new_key = str(uuid.uuid4())[:8].upper()
     date = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    
-    cursor.execute("INSERT INTO users (key, username, date) VALUES (?, ?, ?)", (new_key, user.username, date))
+    cursor.execute("INSERT INTO users (key, username, date) VALUES (?, ?, ?)", 
+                   (new_key, message.from_user.username or "unknown", date))
     conn.commit()
-    
-    await message.answer(f"🔑 Твой ключ: `{new_key}`\n\nВведи его в игре.", parse_mode='Markdown')
+    await message.answer(f"🔑 Твой ключ: <code>{new_key}</code>\n\nВведи его в игре.")
 
-# --- ВЕБХУК ДЛЯ RENDER ---
-@app.on_event("startup")
-async def on_startup():
-    await bot.set_webhook(f"{WEBHOOK_URL}/webhook")
-
+# --- ВЕБХУК ДЛЯ TELEGRAM ---
 @app.post("/webhook")
 async def telegram_webhook(request: Request):
     update = types.Update(**(await request.json()))
-    await dp.process_update(update)
+    await dp.feed_update(bot, update)
     return {"ok": True}
