@@ -10,8 +10,8 @@ from pydantic import BaseModel
 from contextlib import asynccontextmanager
 
 # --- НАСТРОЙКИ ---
-BOT_TOKEN = "ТВОЙ_ТОКЕН_БОТА"
-ADMIN_ID = 123456789  # Твой Telegram ID (число без кавычек)
+BOT_TOKEN = "9241775685:AAEkrb2rSpNV6q_hcEfZFPn8g4Cf4mOUUT0"
+ADMIN_ID = 8667789136  # Твой Telegram ID (число без кавычек)
 WEBHOOK_URL = "https://твое-имя-на-render.onrender.com"
 
 bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
