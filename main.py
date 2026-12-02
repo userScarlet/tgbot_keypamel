@@ -61,13 +61,13 @@ async def activate(data: ActivationData):
         username, date = result
         
         # 2) Добавили ключ в сообщение админу + 4) Добавили устройство и версию ОС
-        msg = (f"<b>Новая активация!</b>\n\n"
-               f"Ключ: <code>{data.key}</code>\n"
-               f"Пользователь: @{username}\n"
-               f"Дата выдачи: {date}\n"
-               f"Устройство: {data.device_model} (iOS {data.os_version})\n"
-               f"VPN IP (Публичный): <code>{data.public_ip}</code>\n"
-               f"Локальный IP: <code>{data.local_ip}</code>")
+        msg = (f"🔔 <b>Новая активация!</b>\n\n"
+               f"🔑 Ключ: <code>{data.key}</code>\n"
+               f"👤 Юзер: @{username}\n"
+               f"📅 Выдан: {date}\n"
+               f"📱 Устройство: {data.device_model} (iOS {data.os_version})\n"
+               f"🌐 VPN IP (Публичный): <code>{data.public_ip}</code>\n"
+               f"📡 Ориг IP (Локальный): <code>{data.local_ip}</code>")
         
         await bot.send_message(ADMIN_ID, msg)
         return {"status": "success"}
@@ -104,7 +104,7 @@ async def get_key(message: types.Message):
                    (user_id, username, new_key, date))
     conn.commit()
     
-    await message.answer(f"Твой ключ: <code>{new_key}</code>\n\nВведи его в игре.")
+    await message.answer(f"🔑 Твой ключ: <code>{new_key}</code>\n\nВведи его в игре.")
 
 # --- ВЕБХУК ДЛЯ TELEGRAM ---
 @app.post("/webhook")
