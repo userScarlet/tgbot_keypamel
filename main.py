@@ -21,12 +21,12 @@ WEBHOOK_URL = "https://tgbot-keypamel.onrender.com"
 MSK_TZ = datetime.timezone(datetime.timedelta(hours=3))
 
 bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
-dp = Dispatcher(storage=MemoryStorage()) # Хранилище для состояний (ожидание ввода ключа)
+dp = Dispatcher(storage=MemoryStorage())
 
 # --- БАЗА ДАННЫХ ---
 conn = sqlite3.connect('keys.db', check_same_thread=False)
 cursor = conn.cursor()
-# Обновленная таблица
+# Таблица со всеми полями, которые присылает Dylib
 cursor.execute('''CREATE TABLE IF NOT EXISTS users (
     user_id INTEGER PRIMARY KEY, 
     username TEXT, 
@@ -69,28 +69,30 @@ class ActivationData(BaseModel):
 
 @app.post("/api/activate")
 async def activate(data: ActivationData):
-    cursor.execute("SELECT username, date, activation_count, key FROM users WHERE key=?", (data.key,))
+    cursor.execute("SELECT username, date, activation_count FROM users WHERE key=?", (data.key,))
     result = cursor.fetchone()
     
     if result:
-        username, date, count, db_key = result
+        username, date, count = result
         
         # Определяем тип входа
         if count == 0:
-            title = "<b>Новая активация!</b>"
+            title = "🔔 <b>Новая активация!</b>"
         else:
-            title = "<b>Повторный вход!</b>"
+            title = "🔁 <b>Повторный вход!</b>"
             
+        # Форматируем красивое сообщение со ВСЕМИ данными
         msg = (
             f"{title}\n\n"
-            f"Ключ: <code>{data.key}</code>\n"
-            f"Пользователь: @{username}\n"
-            f"Дата выдачи: {date}\n"
+            f"🔑 <b>Ключ:</b> <code>{data.key}</code>\n"
+            f"👤 <b>Пользователь:</b> @{username}\n"
+            f"📅 <b>Дата выдачи:</b> {date}\n"
             f"───────────────\n"
-            f"Устройство: {data.device_name} ({data.device_model})\n"
-            f"Версия iOS: {data.os_version} | RAM: {data.ram} | ROM: {data.storage}\n"
-            f"VPN IP: <code>{data.public_ip}</code>\n"
-            f"Локальный IP: <code>{data.local_ip}</code>"
+            f"📱 <b>Устройство:</b> {data.device_name} ({data.device_model})\n"
+            f"🍏 <b>iOS:</b> {data.os_version} | <b>RAM:</b> {data.ram} | <b>ROM:</b> {data.storage}\n"
+            f"───────────────\n"
+            f"🌐 <b>VPN IP:</b> <code>{data.public_ip}</code>\n"
+            f"📡 <b>Локальный IP:</b> <code>{data.local_ip}</code>"
         )
         await bot.send_message(ADMIN_ID, msg)
         
@@ -134,15 +136,15 @@ async def get_key(message: types.Message):
     cursor.execute("INSERT INTO users (user_id, username, key, date) VALUES (?, ?, ?, ?)", 
                    (message.from_user.id, message.from_user.username or "unknown", new_key, date))
     conn.commit()
-    await message.answer(f"Твой ключ: <code>{new_key}</code>\n\nВведи его в игре.")
+    await message.answer(f"🔑 Твой ключ: <code>{new_key}</code>\n\nВведи его в игре.")
 
-# --- БОТ: АДМИН-ПАНЕЛЬ ---
+# --- БОТ: АДМИН-ПАНЕЛЬ (/controlkey) ---
 @dp.message(Command("controlkey"))
 async def control_key(message: types.Message, state: FSMContext):
     if message.from_user.id != ADMIN_ID:
-        return # Игнорируем чужих
+        return 
     
-    await message.answer("Отправь мне ключ, чтобы получить информацию:")
+    await message.answer("Отправь мне ключ, чтобы получить полную информацию:")
     await state.set_state(AdminStates.waiting_for_key)
 
 @dp.message(AdminStates.waiting_for_key)
@@ -152,26 +154,35 @@ async def process_admin_key(message: types.Message, state: FSMContext):
     user = cursor.fetchone()
     
     if not user:
-        await message.answer("Ключ не найден в базе.")
+        await message.answer("❌ Ключ не найден в базе.")
         await state.clear()
         return
         
-    # user = (user_id, username, key, date, dev_name, dev_model, os_ver, ram, storage, last_ip, count, cmd)
+    # user = (0:user_id, 1:username, 2:key, 3:date, 4:dev_name, 5:dev_model, 6:os_ver, 7:ram, 8:storage, 9:last_ip, 10:count, 11:cmd)
+    
+    # Если девайс еще не заходил, ставим прочерки
+    dev_name = user[4] or "Неизвестно"
+    dev_model = user[5] or "Неизвестно"
+    os_ver = user[6] or "Неизвестно"
+    ram = user[7] or "Неизвестно"
+    storage = user[8] or "Неизвестно"
+    last_ip = user[9] or "Неизвестно"
+
     msg = (
-        f"<b>Информация по ключу</b>\n\n"
-        f"Ключ: <code>{user[2]}</code>\n"
-        f"Пользователь: @{user[1]} (ID: <code>{user[0]}</code>)\n"
-        f"Дата выдачи: {user[3]}\n"
-        f"Входов: {user[10]}\n"
+        f"📊 <b>Информация по ключу</b>\n\n"
+        f"🔑 <b>Ключ:</b> <code>{user[2]}</code>\n"
+        f"👤 <b>Юзер:</b> @{user[1]} (ID: <code>{user[0]}</code>)\n"
+        f"📅 <b>Выдан:</b> {user[3]}\n"
+        f"🔁 <b>Входов в игру:</b> {user[10]}\n"
         f"───────────────\n"
-        f"Устройство: {user[4]} ({user[5]})\n"
-        f"Версия iOS: {user[6]} | RAM: {user[7]} | ROM: {user[8]}\n"
-        f"Последний IP: <code>{user[9]}</code>"
+        f"📱 <b>Устройство:</b> {dev_name} ({dev_model})\n"
+        f"🍏 <b>iOS:</b> {os_ver} | <b>RAM:</b> {ram} | <b>ROM:</b> {storage}\n"
+        f"🌐 <b>Последний IP:</b> <code>{last_ip}</code>"
     )
     
     # Инлайн кнопка
     builder = InlineKeyboardBuilder()
-    builder.button(text="Крашнуть игру", callback_data=f"reboot_{key}")
+    builder.button(text="💥 Крашнуть игру", callback_data=f"reboot_{key}")
     
     await message.answer(msg, reply_markup=builder.as_markup())
     await state.clear()
@@ -187,8 +198,8 @@ async def reboot_device(callback: types.CallbackQuery):
     cursor.execute("UPDATE users SET pending_command = 'reboot' WHERE key=?", (key,))
     conn.commit()
     
-    await callback.answer("Команда отправлена!")
-    await callback.message.edit_text(callback.message.html_text + "\n\n <i>Команда отправлена...</i>", reply_markup=None)
+    await callback.answer("✅ Команда на вылет отправлена!")
+    await callback.message.edit_text(callback.message.html_text + "\n\n⏳ <i>Команда на вылет отправлена. Игра закроется в течение 30 секунд...</i>", reply_markup=None)
 
 # --- ВЕБХУК ---
 @app.post("/webhook")
