@@ -2,6 +2,7 @@ import sqlite3
 import datetime
 import uuid
 import asyncio
+from aiogram.filters import Command
 from fastapi import FastAPI, Request
 from aiogram import Bot, Dispatcher, types
 from aiogram.client.default import DefaultBotProperties
@@ -57,7 +58,7 @@ async def activate(data: ActivationData):
     return {"status": "error", "message": "Неверный ключ"}
 
 # --- ОБРАБОТКА СООБЩЕНИЙ БОТА ---
-@dp.message(types.MessageCommand(commands=['getkey']))
+@dp.message(Command("getkey"))
 async def get_key(message: types.Message):
     new_key = str(uuid.uuid4())[:8].upper()
     date = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
